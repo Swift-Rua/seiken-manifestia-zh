@@ -10,10 +10,16 @@
 
 更新时再次双击入口即可。只安装或更新时可运行 `启动汉化.cmd -InstallOnly`。需要恢复日文原版时，在 Steam 的游戏属性中验证已安装文件的完整性。
 
+## 单文件安装器
+
+有 `SEIKEN-MANIFESTIA-zh-CN-Setup.exe` 时，关闭游戏后可直接双击安装。安装器使用现有 Steam 游戏、译文和项目内的贴图。已经装入游戏的同版外部贴图也会继续使用。
+
+维护时可以运行 `tools\installer\build.ps1` 生成当前安装器，默认输出到 Windows 的「下载」目录。安装器与项目入口一样支持 `-InstallOnly` 和 `-GamePath`。
+
 ## 项目目录
 
 - `localization/` 保存译文、贴图配置和经过验证的 ImageGen 成品。
-- `tools/launcher/` 保存安装脚本，`tools/` 保存翻译、贴图扫描和素材导入工具。
+- `tools/launcher/` 保存安装脚本，`tools/installer/` 保存单文件安装器的构建工具，`tools/` 保存翻译、贴图扫描和素材导入工具。
 - `artwork/` 保存本机导入的下载版贴图库。
 - `history/` 保存本机的贴图生成稿、参考图和对比记录。
 
