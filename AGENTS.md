@@ -2,15 +2,21 @@
 
 本项目维护《政剑宣言》的 Steam 简体中文补丁，适用 Steam Windows 1.2.1（Build 7941201）。安装说明见 [README.md](README.md)。
 
+## 单版本规则
+
+- 游戏始终只保留 Steam 安装目录中的一份。汉化直接更新其中的 `resources/app.asar`，测试也使用这份游戏。旧游戏目录、历史构建缓存和 ASAR 备份均应清理。
+- 汉化源码、配置、译文、当前贴图和安装脚本始终只保留一份工作文件。直接更新项目里的文件，历史版本统一通过 Git 追溯。备份副本、旧汉化包和额外的项目压缩包均应清理。
+- 安装过程所需的临时输出只用于替换当前档案，成功或失败退出时都要清理。需要恢复原版游戏文件时，使用 Steam 的文件完整性验证。
+- 只留游戏日常使用的正式存档。测试也使用正式存档，单独的测试存档和存档副本均应清理。贴图原稿、参考图和对比图按归档约定管理。
+
 ## 工作约定
 
-- 日常迭代直接更新项目文件。压缩包只在用户明确要求时制作。
 - 先对照日文原版和当前补丁，优先补译仍显示日文、译错或显示异常的内容。已有可用汉化的画面继续沿用，下载版贴图和剧情译文分别核对。
 - 文字译文使用简体中文，沿用项目已校对的角色名和术语。修改对白或玩法说明时核对原意，保留变量、颜色标记、分页标记和数值条件。
 - 新贴图优先使用 ImageGen，参照原图的配色、字效、边框和构图制作整帧 PNG，文字与字效随成品一同生成。成品按原图集的尺寸、透明通道和旋转方向接入。`texture-text.json` 用于维护已有的运行时补绘。
 - 贴图验收时核对汉字、透明边缘和游戏内显示大小。对比图使用同一图集帧和相同放大倍率，展示日文原版、改动前和改动后。标明对比图是图集取样还是实机画面。
 - 制作脚本收进 `tools/`，正式译文和贴图收进 `localization/`，绘图原稿、参考图、未采用稿和对比图统一收进 `history/`。确认属于废弃产物的重复文件、临时目录和缓存可移入回收站。
-- 在游戏关闭时将补丁直接安装到 Steam 的 `resources/app.asar`，后续更新复用游戏档案内的源数据。源码、配置和译文用 Git 记录版本。恢复游戏文件使用 Steam 文件完整性验证。需要隔离实机测试进度时可加 `-IsolatedSave`。Git 提交说明用中文，远端提交和推送按当次要求执行。
+- 游戏关闭时安装补丁，更新复用游戏档案内的源数据。Git 提交说明用中文，远端提交和推送按当次要求执行。
 
 ## 启动与运行时
 
@@ -19,8 +25,8 @@
 | `AGENTS.md` | 记录以上约定和项目文件的用途。 |
 | `README.md` | 玩家启动说明、贴图导入步骤和版本更新记录。 |
 | `.gitignore` | 排除本机贴图库、贴图历史、ASAR、压缩包和 Python 缓存。 |
-| `启动汉化.cmd` | 玩家双击的入口，将参数交给 PowerShell 安装器。 |
-| `tools/launcher/launch.ps1` | 查找 Steam 安装，构建并替换游戏档案，也可启动独立测试存档。 |
+| `启动汉化.cmd` | 玩家双击的入口，更新汉化并通过 Steam 启动游戏。 |
+| `tools/launcher/launch.ps1` | 查找 Steam 安装，构建并替换游戏档案。`-InstallOnly` 用于只安装或更新。 |
 | `tools/launcher/patch.js` | 识别游戏档案和贴图来源，生成字体、当前补丁和下次更新使用的索引。 |
 | `tools/launcher/renderer.js` | 在 Cocos 运行时查找译文、处理旧贴图补绘、替换生成的 PNG 图集帧。 |
 | `tools/launcher/draw-glyphs.ps1` | 用本机微软雅黑为游戏的位图字体生成所需中文字形。 |
@@ -40,6 +46,7 @@
 | `localization/generated-art/special-battle-challenge-item.png` | 特别战斗消耗道具的按钮。 |
 | `localization/generated-art/special-battle-cabinet-tab.png` | 「内阁参战」页签。 |
 | `localization/generated-art/recruitment-ticket-entry.png` | 任命券入口按钮。 |
+| `localization/generated-art/home-recruitment.png` | 主界面「招募／任命」的透明字图，沿用原按钮的圆框。 |
 | `localization/artwork.json` | 下载版贴图的来源和素材校验值、导入路径，以及与项目旧补绘重叠的区域。 |
 | `artwork/` | 本机导入的下载版贴图 ASAR，由 `import-art.py` 生成。 |
 | `history/` | 本地贴图历史，含原始稿、参考帧、各版对比图及扫描统计。目录内的 `README.md` 是索引。 |
@@ -70,7 +77,7 @@
 准备好本轮修改并关闭游戏后，可在项目根目录安装补丁，再根据变更范围检查译文或图集。
 
 ```powershell
-.\启动汉化.cmd -GamePath "X:\SteamLibrary\steamapps\common\SEIKEN-MANIFESTIA"
+.\启动汉化.cmd -InstallOnly -GamePath "X:\SteamLibrary\steamapps\common\SEIKEN-MANIFESTIA"
 ```
 
 ## 句式约束

@@ -1,6 +1,6 @@
 param(
     [string]$GamePath,
-    [switch]$IsolatedSave
+    [switch]$InstallOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,15 +87,9 @@ try {
         Write-Host 'The current Chinese patch is already installed.'
     }
     Write-Host "Artwork: $($result.artworkMode)"
-    if ($IsolatedSave) {
-        Assert-GameClosed
-        $oldProfile = $env:SEIKEN_ZH_ISOLATED_SAVE
-        try {
-            $env:SEIKEN_ZH_ISOLATED_SAVE = Join-Path $env:LOCALAPPDATA 'SeikenZhPatch\isolated-save'
-            Start-Process -FilePath $gameExe -WorkingDirectory $GamePath
-        } finally {
-            $env:SEIKEN_ZH_ISOLATED_SAVE = $oldProfile
-        }
+    if (!$InstallOnly) {
+        Write-Host 'Starting the game through Steam...'
+        Start-Process 'steam://rungameid/1482490'
     }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red

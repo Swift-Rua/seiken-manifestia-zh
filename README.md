@@ -6,9 +6,9 @@
 
 1. 打开 Steam，确认游戏已安装并关闭。
 2. 双击项目根目录的 `启动汉化.cmd`。安装器会查找 Steam 库，如果没找到，按提示输入游戏安装目录。
-3. 安装器替换 Steam 游戏目录内的 `resources/app.asar`。完成后从 Steam 启动游戏，游戏继续读取原有存档。
+3. 安装器更新 Steam 游戏目录内的 `resources/app.asar`，随后通过 Steam 启动游戏，继续读取原有存档。
 
-更新时再次运行安装器即可。需要恢复日文原版时，在 Steam 的游戏属性中验证已安装文件的完整性。测试时可运行 `启动汉化.cmd -IsolatedSave`，使用 `%LOCALAPPDATA%\SeikenZhPatch\isolated-save` 下的独立存档启动游戏。
+更新时再次双击入口即可。只安装或更新时可运行 `启动汉化.cmd -InstallOnly`。需要恢复日文原版时，在 Steam 的游戏属性中验证已安装文件的完整性。
 
 ## 项目目录
 

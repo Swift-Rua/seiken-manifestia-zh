@@ -12,10 +12,11 @@ const originalHash = '11919957c3dddb0a3c6c6378252c3728a5e8f18dcb68a3e5bad1704c92
 const project = path.resolve(__dirname, '..', '..');
 const localization = path.join(project, 'localization');
 const generatedArt = require('../../localization/generated-art.json');
+const homeRecruitmentArt = path.join('generated-art', 'home-recruitment.png');
 const scriptFiles = [
   ...['patch.js', 'draw-glyphs.ps1', 'renderer.js'].map(file => path.join(__dirname, file)),
   ...['scenarios.json', 'interface.json', 'machine-text.json', 'glossary.json', 'texture-text.json', 'artwork.json',
-    'generated-art.json', ...Object.values(generatedArt).flat().map(sprite => path.join('generated-art', sprite.file))]
+    'generated-art.json', homeRecruitmentArt, ...Object.values(generatedArt).flat().map(sprite => path.join('generated-art', sprite.file))]
     .map(file => path.join(localization, file)),
 ];
 const archivePath = path.join('resources', 'app.asar');
@@ -265,6 +266,19 @@ async function buildArchive(source, destination, fontWork, artwork, previous, re
       if (file === 'main.js') continue;
       replace(file, translateLiterals(read(file).toString(), entries, file));
     }
+
+    const scoutTexture = 'res/texture/seiken-zh-home-recruitment.png';
+    replace(scoutTexture, fs.readFileSync(path.join(localization, homeRecruitmentArt)));
+    const homeMenu = 'js/View/HomeScene/HomeCallMenuLayer.js';
+    const menuText = 'stringSprite.scale = 1 / circleScale;';
+    replace(homeMenu, replaceRequired(read(homeMenu).toString(), menuText, `${menuText}
+      if (stringImageKey === 'hmIfUtilScout') {
+        cc.textureCache.addImage(${JSON.stringify(scoutTexture)}, function (texture) {
+          if (!(texture instanceof cc.Texture2D) || !cc.sys.isObjectValid(stringSprite)) return;
+          stringSprite.setSpriteFrame(new cc.SpriteFrame(texture, cc.rect(0, 0, 114, 92), false, cc.p(0, 0), cc.size(114, 92)));
+        });
+      }`, homeMenu));
+
     const scenarioFile = 'js/Constants/master/scenarioInfo.js';
     replace(scenarioFile, translateScenarios(read(scenarioFile).toString()));
 
@@ -379,11 +393,7 @@ async function buildArchive(source, destination, fontWork, artwork, previous, re
     replace(html, replaceRequired(read(html).toString(), '<title>政剣マニフェスティア</title>',
       '<title>政剑宣言 · 简体中文</title>', html));
 
-    const main = translateLiterals(read('main.js').toString(), interfaceStrings['main.js'], 'main.js');
-    const launchHook = `const isolated = process.env.SEIKEN_ZH_ISOLATED_SAVE;\nif (isolated) {\n  fs.mkdirSync(isolated, { recursive: true });\n  app.setPath('userData', isolated);\n}\n`;
-    const anchor = "const store = require('electron-store');";
-    if (!main.includes(anchor)) throw new Error('Cannot locate the save profile initializer.');
-    replace('main.js', main.replace(anchor, launchHook + anchor));
+    replace('main.js', translateLiterals(read('main.js').toString(), interfaceStrings['main.js'], 'main.js'));
 
     const displayText = Object.values(machineText).concat(Object.values(reviewed),
       Object.values(scenarios).flatMap(entries => Object.values(entries).flat()));
