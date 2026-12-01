@@ -1,0 +1,6 @@
+/artwork/
+*.asar
+*.asar.*
+*.zip
+__pycache__/
+*.pyc
