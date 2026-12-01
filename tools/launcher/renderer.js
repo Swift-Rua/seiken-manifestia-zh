@@ -1,4 +1,4 @@
-(function installSeikenChinese(translations, glossary, textureMarks) {
+(function installSeikenChinese(translations, glossary, textureMarks, generatedArt) {
   'use strict';
 
   const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
@@ -134,18 +134,57 @@
     context.restore();
   }
 
-  window.seikenZhTexture = function localizeTexture(url, image) {
-    const name = url.split('?')[0].split(/[\\/]/).pop();
-    if (!has(textureMarks, name)) return image;
+  function loadSprite(source) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Could not decode localized sprite'));
+      image.src = source;
+    });
+  }
+
+  function replaceSprite(context, frame, sprite) {
+    const [x, y, width, height, rotated] = frame;
+    context.save();
+    if (rotated) {
+      context.clearRect(x, y, height, width);
+      context.translate(x + height, y);
+      context.rotate(Math.PI / 2);
+    } else {
+      context.clearRect(x, y, width, height);
+      context.translate(x, y);
+    }
+    context.drawImage(sprite, 0, 0);
+    context.restore();
+  }
+
+  function renderTexture(name, image, sprites) {
     try {
       const painted = canvas(image.width, image.height);
       const context = painted.getContext('2d', { willReadFrequently: true });
       context.drawImage(image, 0, 0);
-      for (const mark of textureMarks[name]) repaintFrame(context, mark);
+      for (const mark of textureMarks[name] || []) repaintFrame(context, mark);
+      for (const { frame, sprite } of sprites) replaceSprite(context, frame, sprite);
       return painted;
     } catch (error) {
       console.warn('Seiken Chinese texture:', name, error);
       return image;
     }
+  }
+
+  window.seikenZhTexture = function localizeTexture(url, image, finish) {
+    const name = url.split('?')[0].split(/[\\/]/).pop();
+    if (!has(generatedArt, name)) {
+      finish(has(textureMarks, name) ? renderTexture(name, image, []) : image);
+      return;
+    }
+    Promise.all(generatedArt[name].map(async ({ frame, source }) => {
+      try {
+        return { frame, sprite: await loadSprite(source) };
+      } catch (error) {
+        console.warn('Seiken Chinese sprite:', name, frame, error);
+        return null;
+      }
+    })).then(sprites => finish(renderTexture(name, image, sprites.filter(Boolean))));
   };
-})(__SEIKEN_TRANSLATIONS__, __SEIKEN_GLOSSARY__, __SEIKEN_TEXTURES__);
+})(__SEIKEN_TRANSLATIONS__, __SEIKEN_GLOSSARY__, __SEIKEN_TEXTURES__, __SEIKEN_SPRITES__);

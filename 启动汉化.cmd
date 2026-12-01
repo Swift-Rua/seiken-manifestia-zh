@@ -1,3 +1,5 @@
 @echo off
-powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0launch.ps1" %*
-if errorlevel 1 pause
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\launcher\launch.ps1" %*
+set "status=%errorlevel%"
+if not "%status%"=="0" pause
+exit /b %status%

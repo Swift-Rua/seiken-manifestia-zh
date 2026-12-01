@@ -21,7 +21,7 @@ files = {entry["path"]: entry for entry in index["files"]}
 image_names = {str(PurePosixPath(name).with_suffix("")): PurePosixPath(name).name for name in files
                if name.startswith("res/texture/") and name.endswith((".webp", ".png", ".jpg"))}
 translated = json.loads(args.translations.read_text(encoding="utf-8")) if args.translations.exists() else {}
-glossary = json.loads((Path(__file__).resolve().parent.parent / "glossary.json").read_text(encoding="utf-8"))
+glossary = json.loads((Path(__file__).resolve().parents[1] / "localization" / "glossary.json").read_text(encoding="utf-8"))
 translated.update(glossary)
 image_review = json.loads((Path(__file__).resolve().parent / "image-review.json").read_text(encoding="utf-8"))
 translated.update(image_review)

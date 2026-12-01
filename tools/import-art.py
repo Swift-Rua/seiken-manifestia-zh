@@ -5,13 +5,13 @@ import json
 import os
 import struct
 import tempfile
-from contextlib import ExitStack
 from pathlib import Path
 
 from PIL import Image, ImageChops
 
 
 PROJECT = Path(__file__).resolve().parents[1]
+LOCALIZATION = PROJECT / "localization"
 STOCK_HASH = "11919957c3dddb0a3c6c6378252c3728a5e8f18dcb68a3e5bad1704c92f8a3e9"
 WEAPON_ATLAS = {"res/texture/zh-roster-weapons.webp", "res/texture/zh-roster-weapons.plist"}
 
@@ -95,7 +95,7 @@ def import_art(original, localized):
         raise ValueError("The original ASAR must be from Steam Windows 1.2.1 build 7941201")
     source_hash = digest(localized)
     base, modified = packed_entries(original), packed_entries(localized)
-    marks = json.loads((PROJECT / "texture-text.json").read_text(encoding="utf-8"))
+    marks = json.loads((LOCALIZATION / "texture-text.json").read_text(encoding="utf-8"))
     entries, suppressed = {}, {}
     for name, target in sorted(modified.items()):
         if not name.startswith("res/texture/") or Path(name).suffix not in {".png", ".webp", ".jpg", ".jpeg", ".plist"}:
@@ -139,22 +139,20 @@ def import_art(original, localized):
 
     manifest = {"sourceSha256": source_hash, "artworkSha256": artwork_hash,
                 "files": list(entries), "suppressed": suppressed}
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=PROJECT, delete=False) as output:
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=LOCALIZATION, delete=False) as output:
         json.dump(manifest, output, ensure_ascii=False, separators=(",", ":"))
         output.write("\n")
-    os.replace(output.name, PROJECT / "artwork.json")
+    os.replace(output.name, LOCALIZATION / "artwork.json")
     print(f"Imported {len(entries)} artwork files to {artwork_file}")
     print(f"Skipped {sum(map(len, suppressed.values()))} overlapping overlay areas")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Import localized textures from an already patched game ASAR.")
-    parser.add_argument("game", type=Path, help="Steam game installation folder")
+    parser = argparse.ArgumentParser(description="Import localized textures from a localized game ASAR.")
+    parser.add_argument("original", type=Path, help="Original Steam app.asar")
+    parser.add_argument("localized", type=Path, help="Localized app.asar")
     args = parser.parse_args()
-    resources = args.game / "resources"
-    with ExitStack() as stack:
-        original = stack.enter_context((resources / "app.asar.seiken-zh.original").open("rb"))
-        localized = stack.enter_context((resources / "app.asar").open("rb"))
+    with args.original.open("rb") as original, args.localized.open("rb") as localized:
         import_art(original, localized)
 
 

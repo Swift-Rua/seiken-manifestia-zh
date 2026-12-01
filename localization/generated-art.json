@@ -1,0 +1,11 @@
+{
+  "hm-select-area-special-battle.webp": [
+    { "file": "special-battle-challenge-basic.png", "frame": [1811, 702, 230, 98, false] },
+    { "file": "special-battle-challenge-ticket.png", "frame": [1547, 859, 230, 98, false] },
+    { "file": "special-battle-challenge-item.png", "frame": [748, 961, 230, 98, false] },
+    { "file": "special-battle-cabinet-tab.png", "frame": [1825, 926, 190, 44, false] }
+  ],
+  "gc-if-panel-common-1.webp": [
+    { "file": "recruitment-ticket-entry.png", "frame": [886, 568, 160, 74, true] }
+  ]
+}

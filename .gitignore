@@ -1,4 +1,5 @@
 /artwork/
+/history/
 *.asar
 *.asar.*
 *.zip

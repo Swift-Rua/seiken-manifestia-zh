@@ -6,12 +6,15 @@ from pathlib import Path
 
 
 parser = argparse.ArgumentParser()
-parser.add_argument("previous", type=Path)
+parser.add_argument("previous", type=Path, help="Previous texture-text.json or an older release ZIP")
 parser.add_argument("current", type=Path)
 args = parser.parse_args()
 
-with zipfile.ZipFile(args.previous) as archive:
-    previous = json.load(archive.open("texture-text.json"))
+if args.previous.suffix.lower() == ".zip":
+    with zipfile.ZipFile(args.previous) as archive, archive.open("texture-text.json") as previous_file:
+        previous = json.load(previous_file)
+else:
+    previous = json.loads(args.previous.read_text(encoding="utf-8"))
 current = json.loads(args.current.read_text(encoding="utf-8"))
 
 
@@ -45,7 +48,7 @@ for file, marks in previous.items():
 current = {file: marks for file, marks in current.items() if marks}
 args.current.write_text(json.dumps(current, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 audit_path = args.current.with_suffix(".audit.json")
-audit = json.loads(audit_path.read_text(encoding="utf-8"))
+audit = json.loads(audit_path.read_text(encoding="utf-8")) if audit_path.exists() else {}
 audit.update(imagesPatched=len(current), totalAreas=sum(map(len, current.values())), retainedPriorAreas=retained)
 audit_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
 print(json.dumps(audit))

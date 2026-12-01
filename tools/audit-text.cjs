@@ -4,18 +4,19 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 const [candidatesPath, pendingPath] = process.argv.slice(2);
-const sourceRoot = path.resolve(__dirname, '..');
-const load = name => JSON.parse(fs.readFileSync(path.join(sourceRoot, name), 'utf8'));
+const localization = path.resolve(__dirname, '..', 'localization');
+const load = name => JSON.parse(fs.readFileSync(path.join(localization, name), 'utf8'));
 const candidates = JSON.parse(fs.readFileSync(candidatesPath, 'utf8'));
 const kana = /[\u3041-\u3096\u30a1-\u30fa]/;
 const tables = {
   TRANSLATIONS: load('machine-text.json'),
   GLOSSARY: Object.assign({}, load('glossary.json'), ...Object.values(load('interface.json'))),
   TEXTURES: {},
+  SPRITES: {},
 };
-const text = fs.readFileSync(path.join(sourceRoot, 'renderer.js'), 'utf8');
+const text = fs.readFileSync(path.join(__dirname, 'launcher', 'renderer.js'), 'utf8');
 const sandbox = { window: {}, require };
-vm.runInNewContext(text.replace(/__SEIKEN_(TRANSLATIONS|GLOSSARY|TEXTURES)__/g, (_, key) => JSON.stringify(tables[key])), sandbox);
+vm.runInNewContext(text.replace(/__SEIKEN_(TRANSLATIONS|GLOSSARY|TEXTURES|SPRITES)__/g, (_, key) => JSON.stringify(tables[key])), sandbox);
 const translate = sandbox.window.seikenZhText;
 const counts = {};
 const pending = [];
