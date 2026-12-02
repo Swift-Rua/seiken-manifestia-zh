@@ -1,6 +1,7 @@
 param(
     [string]$GamePath,
-    [switch]$InstallOnly
+    [switch]$InstallOnly,
+    [switch]$DisplayOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,10 +62,12 @@ try {
     New-Item -ItemType Directory -Path $work | Out-Null
     $resultPath = Join-Path $work 'result.json'
     $workerArgs = @((Join-Path $PSScriptRoot 'patch.js'), $GamePath, $work, $resultPath) | ForEach-Object { '"{0}"' -f $_.TrimEnd('\') }
+    if ($DisplayOnly) { $workerArgs += 'display' }
+    $patchName = if ($DisplayOnly) { 'HD display' } else { 'Chinese' }
     $oldNodeMode = $env:ELECTRON_RUN_AS_NODE
     try {
         $env:ELECTRON_RUN_AS_NODE = '1'
-        Write-Host 'Preparing the Chinese patch for Steam...'
+        Write-Host "Preparing the $patchName patch for Steam..."
         $worker = Start-Process -FilePath $gameExe -ArgumentList $workerArgs -WorkingDirectory $GamePath -WindowStyle Hidden -Wait -PassThru
     } finally {
         $env:ELECTRON_RUN_AS_NODE = $oldNodeMode
@@ -82,11 +85,11 @@ try {
         if ((Get-ArchiveHash $archive) -ne $result.installedHash) {
             throw 'The installed game archive does not match the completed patch.'
         }
-        Write-Host "Chinese patch installed: $GamePath"
+        Write-Host "$patchName patch installed: $GamePath"
     } else {
-        Write-Host 'The current Chinese patch is already installed.'
+        Write-Host "The current $patchName patch is already installed."
     }
-    Write-Host "Artwork: $($result.artworkMode)"
+    if (!$DisplayOnly) { Write-Host "Artwork: $($result.artworkMode)" }
     if (!$InstallOnly) {
         Write-Host 'Starting the game through Steam...'
         Start-Process 'steam://rungameid/1482490'

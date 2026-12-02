@@ -222,15 +222,162 @@ function generatedTextures() {
   })]));
 }
 
-async function buildArchive(source, destination, fontWork, artwork, previous, revision) {
+function patchLocalization(read, replace, fontWork, artwork) {
+  const hasWeaponAtlas = artwork && artworkManifest.files.includes(weaponPlist) &&
+    artworkManifest.files.includes(weaponTexture);
+  for (const [file, entries] of Object.entries(interfaceStrings)) {
+    if (file === 'main.js') continue;
+    replace(file, translateLiterals(read(file).toString(), entries, file));
+  }
+
+  const scoutTexture = 'res/texture/seiken-zh-home-recruitment.png';
+  replace(scoutTexture, fs.readFileSync(path.join(localization, homeRecruitmentArt)));
+  const homeMenu = 'js/View/HomeScene/HomeCallMenuLayer.js';
+  const menuText = 'stringSprite.scale = 1 / circleScale;';
+  replace(homeMenu, replaceRequired(read(homeMenu).toString(), menuText, `${menuText}
+    if (stringImageKey === 'hmIfUtilScout') {
+      cc.textureCache.addImage(${JSON.stringify(scoutTexture)}, function (texture) {
+        if (!(texture instanceof cc.Texture2D) || !cc.sys.isObjectValid(stringSprite)) return;
+        stringSprite.setSpriteFrame(new cc.SpriteFrame(texture, cc.rect(0, 0, 114, 92), false, cc.p(0, 0), cc.size(114, 92)));
+      });
+    }`, homeMenu));
+
+  const scenarioFile = 'js/Constants/master/scenarioInfo.js';
+  replace(scenarioFile, translateScenarios(read(scenarioFile).toString()));
+
+  const reviewed = Object.assign({}, glossary, ...Object.values(interfaceStrings));
+  const renderer = fs.readFileSync(path.join(__dirname, 'renderer.js'), 'utf8');
+  const rendererData = { TRANSLATIONS: machineText, GLOSSARY: reviewed, TEXTURES: activeTextureMarks(artwork),
+    SPRITES: generatedTextures() };
+  replace('seiken-zh.js', renderer.replace(/__SEIKEN_(TRANSLATIONS|GLOSSARY|TEXTURES|SPRITES)__/g,
+    (_, name) => JSON.stringify(rendererData[name])));
+
+  const rendererHooks = [
+    ['loadfile.js', '"js/Game.js",', '"seiken-zh.js",\r\n\t"js/Game.js",'],
+    ['js/cocos2d-html5/cocos2d/labels/CCLabelBMFont.js', 'this._setString(newString, needUpdateLabel);',
+      'this._setString(window.seikenZhText ? window.seikenZhText(newString) : newString, needUpdateLabel);'],
+    ['js/cocos2d-html5/cocos2d/core/labelttf/CCLabelTTF.js', 'this._string = this._originalText;',
+      'this._string = window.seikenZhText ? window.seikenZhText(this._originalText) : this._originalText;'],
+  ];
+  for (const [file, anchor, insertion] of rendererHooks) {
+    const source = read(file).toString();
+    const usesCrLf = source.includes('\r\n');
+    const lineEndings = value => usesCrLf ? value : value.replace(/\r\n/g, '\n');
+    replace(file, replaceRequired(source, lineEndings(anchor), lineEndings(insertion), file));
+  }
+
+  const boot = 'js/cocos2d-html5/CCBoot.js';
+  const loadBody = /(                if \(!_urlRegExp\.test\(url\)\) \{\r?\n                    cc\.loader\.cache\[url\] = img;[\s\S]*?                    delete _queue\[url\];\r?\n                \})\r?\n            };\r?\n\r?\n            var self = this;/;
+  const bootSource = read(boot).toString();
+  const bootLineEnding = bootSource.includes('\r\n') ? '\r\n' : '\n';
+  if (!loadBody.test(bootSource)) throw new Error(`Patch location not found in ${boot}`);
+  replace(boot, bootSource.replace(loadBody, (_, original) => [
+    '                var finish = function (localized) {',
+    '                    img = localized;',
+    ...original.split(/\r?\n/).map(line => `    ${line}`),
+    '                };',
+    '                if (window.seikenZhTexture) window.seikenZhTexture(url, img, finish);',
+    '                else finish(img);',
+    '            };',
+    '',
+    '            var self = this;',
+  ].join(bootLineEnding)));
+
+  const help = 'js/View/HomeScene/HomeHelpLayer.js';
+  const pageCheck = "if (text != null && text.indexOf('[page]') > -1) {";
+  replace(help, replaceRequired(read(help).toString(), pageCheck,
+    `if (window.seikenZhText) text = window.seikenZhText(text);\n    ${pageCheck}`, help));
+
+  const labelFunctions = 'js/View/Common/GameFunction.js';
+  const coloredLabel = 'createLabelBMFontWithParseCommandTag: function(text, fntFileKey, alignment, position){';
+  replace(labelFunctions, replaceRequired(read(labelFunctions).toString(), coloredLabel,
+    `${coloredLabel}\n    if (window.seikenZhText) text = window.seikenZhText(text);`, labelFunctions));
+
+  if (hasWeaponAtlas) {
+    const loader = 'utils.loadResourcesWithFileCheckRecovery(df.res.rosterPaths, function(){}, function(err, results) {';
+    const paths = `df.res.rosterPaths.concat(${JSON.stringify([weaponPlist, weaponTexture])})`;
+    const method = '  createLabelBMFontWithParseCommandTag: function';
+    const weaponMethod = [
+      '  createChineseWeaponName: function(imageKey, position) {',
+      '    var sprite = this.createSprite(df.GameSprite, imageKey, position);',
+      '    var resource = df.img[imageKey];',
+      `    var plist = ${JSON.stringify(weaponPlist)};`,
+      `    var texture = ${JSON.stringify(weaponTexture)};`,
+      '    if (!sprite || !resource || !cc.loader.getRes(plist) || !cc.loader.getRes(texture)) return sprite;',
+      '    var cache = cc.spriteFrameCache;',
+      '    var frameName = "zh-" + resource.frameName;',
+      '    var frame = cache.getSpriteFrame(frameName);',
+      '    if (!frame) {',
+      '      cache.addSpriteFrames(plist, texture);',
+      '      frame = cache.getSpriteFrame(frameName);',
+      '    }',
+      '    if (frame) sprite.setSpriteFrame(frame);',
+      '    return sprite;',
+      '  },',
+      '',
+    ].join('\r\n');
+    const functions = replaceRequired(read(labelFunctions).toString(), loader,
+      loader.replace('df.res.rosterPaths', paths), labelFunctions);
+    replace(labelFunctions, replaceRequired(functions, method, `${weaponMethod}\r\n${method}`, labelFunctions));
+
+    const roster = 'js/View/HomeScene/HomeRosterLayer.js';
+    const rosterLoad = 'execLoadResources(df.res.rosterPaths,function(){';
+    const rosterSource = read(roster).toString();
+    if (!rosterSource.includes(rosterLoad)) throw new Error(`Patch location not found in ${roster}`);
+    replace(roster, replaceRequired(rosterSource.split(rosterLoad).join(`execLoadResources(${paths},function(){`),
+      'localSprite.createSprite(df.GameSprite, data.info.image.rosterWeaponNameImageKey,',
+      'localSprite.createChineseWeaponName(data.info.image.rosterWeaponNameImageKey,', roster));
+
+    const unit = 'js/View/HomeScene/HomeUnitLayer.js';
+    replace(unit, replaceRequired(read(unit).toString(),
+      'consoleSprite.createSprite(df.GameSprite, info.image.rosterWeaponNameImageKey,',
+      'consoleSprite.createChineseWeaponName(info.image.rosterWeaponNameImageKey,', unit));
+  }
+
+  const messages = 'js/View/Common/GameLayer.js';
+  const messageSource = read(messages).toString().replace(/function\(speakerName, text, imageKey, position(?:, useColor)?\) \{/g,
+    signature => `${signature}\n    if (window.seikenZhText) text = window.seikenZhText(text);`);
+  replace(messages, messageSource);
+
+  const affair = 'js/Controller/AffairScene/AffairScenarioController.js';
+  const decodedDialogue = 'this.homeScenarioLayer.createTextWithoutFrame(speakerNameOrKey, decodeText(text), windowAdminNumber);';
+  replace(affair, replaceRequired(read(affair).toString(), decodedDialogue,
+    `var decoded = decodeText(text);\n    this.homeScenarioLayer.createTextWithoutFrame(speakerNameOrKey, window.seikenZhText ? window.seikenZhText(decoded) : decoded, windowAdminNumber);`, affair));
+
+  const home = 'js/Controller/HomeScene/HomeScenarioController.js';
+  const decodedHomeDialogue = 'this.homeScenarioLayer.createText(unitKey, decodeText(text), faceKey, voiceKey);';
+  const decodedHomeReward = 'return this.executeDirectRewardDialogCommand(decodeText(dialogMessage));';
+  const homeSource = replaceRequired(read(home).toString(), decodedHomeDialogue,
+    `var decoded = decodeText(text);\n    this.homeScenarioLayer.createText(unitKey, window.seikenZhText ? window.seikenZhText(decoded) : decoded, faceKey, voiceKey);`, home);
+  replace(home, replaceRequired(homeSource, decodedHomeReward,
+    `var decoded = decodeText(dialogMessage);\n    return this.executeDirectRewardDialogCommand(window.seikenZhText ? window.seikenZhText(decoded) : decoded);`, home));
+
+  const html = 'index.html';
+  replace(html, replaceRequired(read(html).toString(), '<title>政剣マニフェスティア</title>',
+    '<title>政剑宣言 · 简体中文</title>', html));
+
+  replace('main.js', translateLiterals(read('main.js').toString(), interfaceStrings['main.js'], 'main.js'));
+
+  const displayText = Object.values(machineText).concat(Object.values(reviewed),
+    Object.values(scenarios).flatMap(entries => Object.values(entries).flat()));
+  const characters = [...new Set([...displayText.join('')]
+    .map(character => character.codePointAt(0)).filter(id => id > 127 && id <= 65535))].sort((a, b) => a - b);
+  for (const size of [14, 18, 24, '38-navy', '40-special']) {
+    const name = `fonts-mgenplus2p-${size}`;
+    const fontPath = `res/fontbm/${name}`;
+    const result = addGlyphs(read(`${fontPath}.fnt`).toString(), read(`${fontPath}.png`), characters, fontWork, name);
+    replace(`${fontPath}.fnt`, result.fnt);
+    replace(`${fontPath}.png`, result.png);
+  }
+}
+
+async function buildArchive(source, destination, fontWork, artwork, previous, revision, displayOnly) {
   const ranges = artworkRanges(artwork);
   const fd = fs.openSync(source, 'r');
   let originalDataOffset;
   let originalDataSize;
   let tree;
   const additions = new Map();
-  const hasWeaponAtlas = artwork && artworkManifest.files.includes(weaponPlist) &&
-    artworkManifest.files.includes(weaponTexture);
   try {
     if (previous) {
       tree = JSON.parse(previous.index);
@@ -262,150 +409,8 @@ async function buildArchive(source, destination, fontWork, artwork, previous, re
       nextOffset += size;
     };
 
-    for (const [file, entries] of Object.entries(interfaceStrings)) {
-      if (file === 'main.js') continue;
-      replace(file, translateLiterals(read(file).toString(), entries, file));
-    }
-
-    const scoutTexture = 'res/texture/seiken-zh-home-recruitment.png';
-    replace(scoutTexture, fs.readFileSync(path.join(localization, homeRecruitmentArt)));
-    const homeMenu = 'js/View/HomeScene/HomeCallMenuLayer.js';
-    const menuText = 'stringSprite.scale = 1 / circleScale;';
-    replace(homeMenu, replaceRequired(read(homeMenu).toString(), menuText, `${menuText}
-      if (stringImageKey === 'hmIfUtilScout') {
-        cc.textureCache.addImage(${JSON.stringify(scoutTexture)}, function (texture) {
-          if (!(texture instanceof cc.Texture2D) || !cc.sys.isObjectValid(stringSprite)) return;
-          stringSprite.setSpriteFrame(new cc.SpriteFrame(texture, cc.rect(0, 0, 114, 92), false, cc.p(0, 0), cc.size(114, 92)));
-        });
-      }`, homeMenu));
-
-    const scenarioFile = 'js/Constants/master/scenarioInfo.js';
-    replace(scenarioFile, translateScenarios(read(scenarioFile).toString()));
-
-    const reviewed = Object.assign({}, glossary, ...Object.values(interfaceStrings));
-    const renderer = fs.readFileSync(path.join(__dirname, 'renderer.js'), 'utf8');
-    const rendererData = { TRANSLATIONS: machineText, GLOSSARY: reviewed, TEXTURES: activeTextureMarks(artwork),
-      SPRITES: generatedTextures() };
-    replace('seiken-zh.js', renderer.replace(/__SEIKEN_(TRANSLATIONS|GLOSSARY|TEXTURES|SPRITES)__/g,
-      (_, name) => JSON.stringify(rendererData[name])));
-
-    const rendererHooks = [
-      ['loadfile.js', '"js/Game.js",', '"seiken-zh.js",\r\n\t"js/Game.js",'],
-      ['js/cocos2d-html5/cocos2d/labels/CCLabelBMFont.js', 'this._setString(newString, needUpdateLabel);',
-        'this._setString(window.seikenZhText ? window.seikenZhText(newString) : newString, needUpdateLabel);'],
-      ['js/cocos2d-html5/cocos2d/core/labelttf/CCLabelTTF.js', 'this._string = this._originalText;',
-        'this._string = window.seikenZhText ? window.seikenZhText(this._originalText) : this._originalText;'],
-    ];
-    for (const [file, anchor, insertion] of rendererHooks) {
-      const source = read(file).toString();
-      const usesCrLf = source.includes('\r\n');
-      const lineEndings = value => usesCrLf ? value : value.replace(/\r\n/g, '\n');
-      replace(file, replaceRequired(source, lineEndings(anchor), lineEndings(insertion), file));
-    }
-
-    const boot = 'js/cocos2d-html5/CCBoot.js';
-    const loadBody = /(                if \(!_urlRegExp\.test\(url\)\) \{\r?\n                    cc\.loader\.cache\[url\] = img;[\s\S]*?                    delete _queue\[url\];\r?\n                \})\r?\n            };\r?\n\r?\n            var self = this;/;
-    const bootSource = read(boot).toString();
-    const bootLineEnding = bootSource.includes('\r\n') ? '\r\n' : '\n';
-    if (!loadBody.test(bootSource)) throw new Error(`Patch location not found in ${boot}`);
-    replace(boot, bootSource.replace(loadBody, (_, original) => [
-      '                var finish = function (localized) {',
-      '                    img = localized;',
-      ...original.split(/\r?\n/).map(line => `    ${line}`),
-      '                };',
-      '                if (window.seikenZhTexture) window.seikenZhTexture(url, img, finish);',
-      '                else finish(img);',
-      '            };',
-      '',
-      '            var self = this;',
-    ].join(bootLineEnding)));
-
-    const help = 'js/View/HomeScene/HomeHelpLayer.js';
-    const pageCheck = "if (text != null && text.indexOf('[page]') > -1) {";
-    replace(help, replaceRequired(read(help).toString(), pageCheck,
-      `if (window.seikenZhText) text = window.seikenZhText(text);\n    ${pageCheck}`, help));
-
-    const labelFunctions = 'js/View/Common/GameFunction.js';
-    const coloredLabel = 'createLabelBMFontWithParseCommandTag: function(text, fntFileKey, alignment, position){';
-    replace(labelFunctions, replaceRequired(read(labelFunctions).toString(), coloredLabel,
-      `${coloredLabel}\n    if (window.seikenZhText) text = window.seikenZhText(text);`, labelFunctions));
-
-    if (hasWeaponAtlas) {
-      const loader = 'utils.loadResourcesWithFileCheckRecovery(df.res.rosterPaths, function(){}, function(err, results) {';
-      const paths = `df.res.rosterPaths.concat(${JSON.stringify([weaponPlist, weaponTexture])})`;
-      const method = '  createLabelBMFontWithParseCommandTag: function';
-      const weaponMethod = [
-        '  createChineseWeaponName: function(imageKey, position) {',
-        '    var sprite = this.createSprite(df.GameSprite, imageKey, position);',
-        '    var resource = df.img[imageKey];',
-        `    var plist = ${JSON.stringify(weaponPlist)};`,
-        `    var texture = ${JSON.stringify(weaponTexture)};`,
-        '    if (!sprite || !resource || !cc.loader.getRes(plist) || !cc.loader.getRes(texture)) return sprite;',
-        '    var cache = cc.spriteFrameCache;',
-        '    var frameName = "zh-" + resource.frameName;',
-        '    var frame = cache.getSpriteFrame(frameName);',
-        '    if (!frame) {',
-        '      cache.addSpriteFrames(plist, texture);',
-        '      frame = cache.getSpriteFrame(frameName);',
-        '    }',
-        '    if (frame) sprite.setSpriteFrame(frame);',
-        '    return sprite;',
-        '  },',
-        '',
-      ].join('\r\n');
-      const functions = replaceRequired(read(labelFunctions).toString(), loader,
-        loader.replace('df.res.rosterPaths', paths), labelFunctions);
-      replace(labelFunctions, replaceRequired(functions, method, `${weaponMethod}\r\n${method}`, labelFunctions));
-
-      const roster = 'js/View/HomeScene/HomeRosterLayer.js';
-      const rosterLoad = 'execLoadResources(df.res.rosterPaths,function(){';
-      const rosterSource = read(roster).toString();
-      if (!rosterSource.includes(rosterLoad)) throw new Error(`Patch location not found in ${roster}`);
-      replace(roster, replaceRequired(rosterSource.split(rosterLoad).join(`execLoadResources(${paths},function(){`),
-        'localSprite.createSprite(df.GameSprite, data.info.image.rosterWeaponNameImageKey,',
-        'localSprite.createChineseWeaponName(data.info.image.rosterWeaponNameImageKey,', roster));
-
-      const unit = 'js/View/HomeScene/HomeUnitLayer.js';
-      replace(unit, replaceRequired(read(unit).toString(),
-        'consoleSprite.createSprite(df.GameSprite, info.image.rosterWeaponNameImageKey,',
-        'consoleSprite.createChineseWeaponName(info.image.rosterWeaponNameImageKey,', unit));
-    }
-
-    const messages = 'js/View/Common/GameLayer.js';
-    const messageSource = read(messages).toString().replace(/function\(speakerName, text, imageKey, position(?:, useColor)?\) \{/g,
-      signature => `${signature}\n    if (window.seikenZhText) text = window.seikenZhText(text);`);
-    replace(messages, messageSource);
-
-    const affair = 'js/Controller/AffairScene/AffairScenarioController.js';
-    const decodedDialogue = 'this.homeScenarioLayer.createTextWithoutFrame(speakerNameOrKey, decodeText(text), windowAdminNumber);';
-    replace(affair, replaceRequired(read(affair).toString(), decodedDialogue,
-      `var decoded = decodeText(text);\n    this.homeScenarioLayer.createTextWithoutFrame(speakerNameOrKey, window.seikenZhText ? window.seikenZhText(decoded) : decoded, windowAdminNumber);`, affair));
-
-    const home = 'js/Controller/HomeScene/HomeScenarioController.js';
-    const decodedHomeDialogue = 'this.homeScenarioLayer.createText(unitKey, decodeText(text), faceKey, voiceKey);';
-    const decodedHomeReward = 'return this.executeDirectRewardDialogCommand(decodeText(dialogMessage));';
-    const homeSource = replaceRequired(read(home).toString(), decodedHomeDialogue,
-      `var decoded = decodeText(text);\n    this.homeScenarioLayer.createText(unitKey, window.seikenZhText ? window.seikenZhText(decoded) : decoded, faceKey, voiceKey);`, home);
-    replace(home, replaceRequired(homeSource, decodedHomeReward,
-      `var decoded = decodeText(dialogMessage);\n    return this.executeDirectRewardDialogCommand(window.seikenZhText ? window.seikenZhText(decoded) : decoded);`, home));
-
-    const html = 'index.html';
-    replace(html, replaceRequired(read(html).toString(), '<title>政剣マニフェスティア</title>',
-      '<title>政剑宣言 · 简体中文</title>', html));
-
-    replace('main.js', translateLiterals(read('main.js').toString(), interfaceStrings['main.js'], 'main.js'));
-
-    const displayText = Object.values(machineText).concat(Object.values(reviewed),
-      Object.values(scenarios).flatMap(entries => Object.values(entries).flat()));
-    const characters = [...new Set([...displayText.join('')]
-      .map(character => character.codePointAt(0)).filter(id => id > 127 && id <= 65535))].sort((a, b) => a - b);
-    for (const size of [14, 18, 24, '38-navy', '40-special']) {
-      const name = `fonts-mgenplus2p-${size}`;
-      const fontPath = `res/fontbm/${name}`;
-      const result = addGlyphs(read(`${fontPath}.fnt`).toString(), read(`${fontPath}.png`), characters, fontWork, name);
-      replace(`${fontPath}.fnt`, result.fnt);
-      replace(`${fontPath}.png`, result.png);
-    }
+    if (displayOnly) require('./display.js')(read, replace, replaceRequired);
+    else patchLocalization(read, replace, fontWork, artwork);
     // Keep the index of the base data already in this archive so future updates can use the same bytes.
     replace(installRecord, JSON.stringify({ base: originalHash, revision, artwork: artwork ? artworkManifest.artworkSha256 : null,
       index: originalIndex, size: originalDataSize }));
@@ -424,7 +429,7 @@ async function buildArchive(source, destination, fontWork, artwork, previous, re
   }
 }
 
-async function prepare(gamePath, work) {
+async function prepare(gamePath, work, displayOnly) {
   const current = path.join(gamePath, archivePath);
   const previous = installedBuild(current);
   const currentHash = previous ? null : await digest(current);
@@ -434,8 +439,9 @@ async function prepare(gamePath, work) {
   }
   let original = current;
   let artwork;
-  let artworkMode = 'built-in overlays';
+  let artworkMode = displayOnly ? null : 'built-in overlays';
   if (downloaded) {
+    if (displayOnly) throw new Error('Use Steam to restore the original game files before installing the display patch.');
     original = `${current}.seiken-zh.original`;
     if (!fs.existsSync(original)) {
       throw new Error('Use Steam to restore the original game files before installing this patch.');
@@ -443,32 +449,37 @@ async function prepare(gamePath, work) {
     artwork = current;
     artworkMode = 'matching downloaded patch in Steam';
   }
-  if (previous && previous.artwork === artworkManifest.artworkSha256) {
+  if (!displayOnly && previous && previous.artwork === artworkManifest.artworkSha256) {
     artwork = current;
     artworkMode = 'installed artwork';
   }
   const localArtwork = path.join(project, 'artwork', `downloaded-art-${artworkManifest.artworkSha256.slice(0, 16)}.asar`);
-  if (fs.existsSync(localArtwork)) {
+  if (!displayOnly && fs.existsSync(localArtwork)) {
     if (await digest(localArtwork) !== artworkManifest.artworkSha256) throw new Error(`Invalid local artwork: ${localArtwork}`);
     artwork = localArtwork;
     artworkMode = 'project artwork';
   }
-  const key = crypto.createHash('sha256').update(originalHash)
-    .update(artwork ? artworkManifest.artworkSha256 : 'built-in');
-  for (const file of scriptFiles) key.update(fs.readFileSync(file));
+  const key = crypto.createHash('sha256').update(originalHash);
+  if (displayOnly) {
+    key.update('display').update(fs.readFileSync(__filename))
+      .update(fs.readFileSync(path.join(__dirname, 'display.js')));
+  } else {
+    key.update(artwork ? artworkManifest.artworkSha256 : 'built-in');
+    for (const file of scriptFiles) key.update(fs.readFileSync(file));
+  }
   const revision = key.digest('hex');
   if (previous && previous.revision === revision) return { changed: false, artworkMode };
 
   const observedHash = currentHash || await digest(current);
   const fonts = path.join(work, 'fonts');
   const staged = path.join(work, 'app.asar');
-  fs.mkdirSync(fonts);
-  await buildArchive(original, staged, fonts, artwork, previous, revision);
+  if (!displayOnly) fs.mkdirSync(fonts);
+  await buildArchive(original, staged, fonts, artwork, previous, revision, displayOnly);
   return { changed: true, currentHash: observedHash, installedHash: await digest(staged), artworkMode };
 }
 
-const [, , gamePath, work, resultPath] = process.argv;
-prepare(gamePath, work).then(result => {
+const [, , gamePath, work, resultPath, mode] = process.argv;
+prepare(gamePath, work, mode === 'display').then(result => {
   fs.writeFileSync(resultPath, JSON.stringify(result));
 }).catch(error => {
   fs.writeFileSync(resultPath, JSON.stringify({ error: error.message }));

@@ -26,6 +26,8 @@
 | `README.md` | 玩家启动说明、贴图导入步骤和版本更新记录。 |
 | `.gitignore` | 排除本机贴图库、贴图历史、ASAR、打包产物和 Python 缓存。 |
 | `启动汉化.cmd` | 玩家双击的入口，更新汉化并通过 Steam 启动游戏。 |
+| `启动高清.cmd` | 日文原版的高清显示入口，安装后通过 Steam 启动。 |
+| `tools/launcher/display.js` | 应用高清窗口、WebGL 超采样以及标题加载优化，沿用原版资源。 |
 | `tools/launcher/launch.ps1` | 查找 Steam 安装，构建并替换游戏档案。`-InstallOnly` 用于只安装或更新。 |
 | `tools/launcher/patch.js` | 识别游戏档案和贴图来源，生成字体、当前补丁和下次更新使用的索引。 |
 | `tools/launcher/renderer.js` | 在 Cocos 运行时查找译文、处理旧贴图补绘、替换生成的 PNG 图集帧。 |
